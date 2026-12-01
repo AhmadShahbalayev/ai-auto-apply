@@ -83,6 +83,22 @@ Email checks reuse the mailbox tab you authorized; the assistant does not open a
 
 Your browser stays under your control. You are responsible for signing into the correct accounts. The assistant does not routinely open your LinkedIn profile or account settings to check your login. It still reviews applicant details, CVs and intended recipients, and pauses affected actions if a concrete account conflict appears. It uses your authorized window and tabs without creating or naming tab groups. The assistant must avoid activating its window or using global mouse/keyboard actions while you work. Background behavior depends on the actual connection and needs testing. If it interrupts you, browser work pauses until a suitable method is available. When you authorize a signed-in email tab, the assistant checks relevant application receipts, rejections, interview invitations and OTP messages at session start, after each application attempt, and before cleanup. It refreshes the existing mailbox tab before the initial check (or fetches fresh connected-email results), checks Trash/Deleted Items → Spam/Junk → Inbox during bounded session checks, and records matching evidence in your application history. Unexpected senders and unclear matches require verification before changing status. If a mailbox cannot be checked, it reports that limitation. Email access is read-only by default. Sending or replying requires separate explicit authorization saved in your profile; email links and attachments remain unopened. It may use a legitimate OTP only in the intended employer form; verification links are left for you. These checks run only while the assistant is working in an authorized session; they do not enable unattended monitoring after the session ends. It never stores the code. The project must not store passwords, login emails/usernames, cookies, tokens or browser session data. Your CV and application records may still contain your applicant contact email; that is needed for applications and is not a saved login credential. Unavailable or suspicious verification is logged for your review.
 
+## Reviewing a LinkedIn data download
+
+A supplied LinkedIn ZIP or extracted CSV folder can supplement duplicate checks and recruiter follow-ups. With Python 3 installed, run:
+
+```sh
+python3 -B scripts/linkedin-review.py <profile-id> "/path/to/LinkedIn_Data.zip"
+python3 -B scripts/linkedin-review.py <profile-id> "/path/to/LinkedIn_Data.zip" --company "Employer"
+python3 -B scripts/linkedin-review.py <profile-id> "/path/to/LinkedIn_Data.zip" --person "https://www.linkedin.com/in/slug/"
+```
+
+The first command reports application-file coverage and exact matches against the tracker. Employer queries show possible matches needing review; person queries include private conversation text and recorded outreach. Both split application files are included, as are further numbered splits. The tool never changes the ZIP, tracker or outcomes. It reads professional-history files only and does not use security, login, identity or billing exports. Python is unnecessary for the dashboard, but required for this optional tool and its regression tests.
+
+Exports are snapshots: missing conversations, contact details or matches do not mean there was no previous contact. An old application does not establish a current rejection or pending response. The assistant combines the archive with current tracker evidence, employer aliases, actual duties and live conversations before acting. Current confirmed candidate facts take precedence over historical saved answers. Keep archive paths and analysis in your private profile; never commit archive contents or conversation output. This improves targeting and avoids repeated approaches; hiring decisions remain with employers.
+
+The dashboard's status selector works together with text search. Summary totals continue to show the whole profile, and Clear filters restores all opportunities. It does not change application outcomes.
+
 ## Scheduling
 
 This project does not schedule applications or keep an assistant working after a session ends. Ask your assistant when you want a run. Any reminder or recurring task you explicitly create in your AI tool is separate from this dashboard and must be managed or removed there.
@@ -145,7 +161,7 @@ Run these in a terminal opened inside the project folder:
 | `npm run validate`                       | Check template, profile data and optional outreach logs                                 |
 | `npm run run:tracker`                    | Validate and start the managed dashboard with macOS sleep prevention |
 | `npm run dev`                            | Validate data and start the local dashboard                     |
-| `npm test`                              | Run isolated data-validation regression tests                  |
+| `npm test`                              | Run regression tests (Python 3 needed for archive tests)                  |
 | `npm run build`                          | Validate data, check TypeScript and create a dashboard snapshot |
 
 ## If something does not work

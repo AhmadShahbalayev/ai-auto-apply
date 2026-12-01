@@ -3,7 +3,7 @@ import { profiles } from "./data/profiles";
 import { ApplicationSummary } from "./components/ApplicationSummary";
 import { ApplicationTable } from "./components/ApplicationTable";
 import { formatDate } from "./utils/formatDate";
-import type { ApplicationData } from "./types";
+import type { ApplicationData, Status } from "./types";
 
 export default function App() {
   const [profileId, setProfileId] = useState(profiles[0].id);
@@ -34,6 +34,7 @@ export default function App() {
 
 function ApplicationDashboard({ data }: { data: ApplicationData }) {
   const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<Status | "All">("All");
 
   const applications = data.applications;
   const searchTerm = search.trim().toLowerCase();
@@ -72,7 +73,11 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
     [applications],
   );
   const visibleApplications = searchIndex
-    .filter(({ text }) => text.includes(searchTerm))
+    .filter(
+      ({ text, application }) =>
+        text.includes(searchTerm) &&
+        (status === "All" || application.status === status),
+    )
     .map(({ application }) => application);
 
   const lastUpdated = applications.reduce<string | null>(
@@ -125,6 +130,20 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
               onChange={(event) => setSearch(event.target.value)}
             />
           </label>
+          <label className="status-filter">
+            Status
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value as Status | "All")}
+            >
+              <option value="All">All statuses</option>
+              {(["Applied", "Skipped", "Rejected", "Ignored"] as const).map((value) => (
+                <option key={value} value={value}>
+                  {value}
+                </option>
+              ))}
+            </select>
+          </label>
           <p className="result-count" aria-live="polite">
             {visibleApplications.length} of {applications.length} opportunities
           </p>
@@ -144,7 +163,7 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
             </h3>
             <p>
               {applications.length
-                ? "Try another search."
+                ? "Try another search or status."
                 : "Applications will appear here as they are recorded."}
             </p>
             {applications.length === 0 && (
@@ -181,7 +200,12 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
               </div>
             )}
             {applications.length > 0 && (
-              <button onClick={() => setSearch("")}>Clear search</button>
+              <button onClick={() => {
+                setSearch("");
+                setStatus("All");
+              }}>
+                Clear filters
+              </button>
             )}
           </div>
         )}
