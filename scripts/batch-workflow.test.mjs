@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { dryRun } from "./batch-dry-run.mjs";
-import { readJSON, atomicJSON, privatePath, profileFolder, approvalDigest, validateQueue, readMaster, makeIndex, snapshotState, checkItem, recordResult, urlKey } from "./batch-workflow.mjs";
+import { readJSON, atomicJSON, privatePath, profileFolder, approvalDigest, validateQueue, readMaster, makeIndex, snapshotState, checkItem, recordResult, urlKey, reviewFingerprint } from "./batch-workflow.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 function fixture(run) {
@@ -215,5 +215,84 @@ test("failed atomic write does not remove a pre-existing temporary file", () => 
     assert.throws(() => atomicJSON(target, {}));
     assert.equal(readFileSync(temp, "utf8"), before);
     assert.equal(existsSync(target), false);
+  });
+});
+
+test("evidence-bound distinct-vacancy review clears only current soft employer overlap", () => {
+  fixture(({ folder, queue, item, result }) => {
+    recordResult(folder, "fixture", queue, result());
+    const master = readMaster(folder); const index = makeIndex(master, "fixture");
+    const next = { ...item, id: "another-role", role: "Frontend Product Engineer", sourceUrl: "https://example.com/careers/product-frontend", applicationUrl: "https://example.com/apply/product-frontend", approval: null };
+    assert.equal(checkItem(next, index, usage).readyForHumanPreflight, false);
+    next.duplicateReview = { matchesDigest: reviewFingerprint(next, index), reviewedAt: "2026-12-06T09:13:00Z", evidence: "FAKE review: different product team and customer editor duties; original role is internal dashboard delivery; distinct live requisition verified", distinctApplicationIds: [index.applications[0].id] };
+    const approveNext = () => { next.approval = { approvedAt: "2026-12-06T09:14:00Z", via: "Dot", reference: "FAKE DISTINCT ROLE APPROVAL", contentDigest: approvalDigest(next) }; };
+    approveNext(); validateQueue({ ...queue, items: [next] }, "fixture");
+    assert.equal(checkItem(next, index, usage).readyForHumanPreflight, true);
+    for (const hard of [{ ...next, role: item.role }, { ...next, sourceUrl: item.sourceUrl }, { ...next, applicationId: index.applications[0].id }]) assert.equal(checkItem(hard, index, usage).readyForHumanPreflight, false);
+    const stale = structuredClone(next); stale.duplicateReview.matchesDigest = "0".repeat(64);
+    assert.equal(checkItem(stale, index, usage).readyForHumanPreflight, false);
+    assert.equal(checkItem(next, { ...index, outreach: [{ name: "Recruiter", profileUrl: "https://linkedin.com/in/recruiter", sentAt: null }] }, usage).readyForHumanPreflight, true);
+    assert.equal(checkItem({ ...next, contact: { profileUrl: "https://linkedin.com/in/recruiter" } }, { ...index, outreach: [{ name: "Recruiter", profileUrl: "https://linkedin.com/in/recruiter", sentAt: null }] }, usage).readyForHumanPreflight, false);
+    const unrelated = { ...index, sourceVersion: "1".repeat(64), applications: [...index.applications, { ...index.applications[0], id: "other-employer", company: "Unrelated", jobUrl: "https://unrelated.example/jobs/3", applicationUrl: "https://unrelated.example/apply/3" }] };
+    assert.equal(checkItem(next, unrelated, usage).readyForHumanPreflight, true);
+    const relevantChanged = structuredClone(index); relevantChanged.applications[0].updatedAt = "2026-12-07T10:00:00Z";
+    assert.equal(checkItem(next, relevantChanged, usage).readyForHumanPreflight, false);
+    const genericIndex = structuredClone(index); genericIndex.applications[0].applicationUrl = "https://example.com/apply";
+    const genericItem = { ...next, applicationUrl: "https://example.com/apply", duplicateReview: null };
+    genericItem.duplicateReview = { ...next.duplicateReview, matchesDigest: reviewFingerprint(genericItem, genericIndex) };
+    assert.equal(checkItem(genericItem, genericIndex, usage).readyForHumanPreflight, false);
+    genericItem.duplicateReview.distinctRequisitionEvidence = "FAKE live requisitions FE-1 and PRODUCT-2 are different teams/duties, shared general apply page verified";
+    genericItem.approval = { ...next.approval, contentDigest: approvalDigest(genericItem) };
+    validateQueue({ ...queue, items: [genericItem] }, "fixture");
+    assert.equal(checkItem(genericItem, genericIndex, usage).readyForHumanPreflight, true);
+    const unrelatedItem = { ...item, id: "unrelated-save", company: "Unrelated Employer", sourceUrl: "https://unrelated.example/jobs/1", applicationUrl: "https://unrelated.example/apply/1", approval: null };
+    recordResult(folder, "fixture", { ...queue, items: [unrelatedItem] }, { ...result(), itemId: unrelatedItem.id, expectedSourceVersion: master.version, event: "blocked", observedAt: "2026-12-06T09:14:00Z", submittedAt: null, cv: "", answers: [] });
+    const afterUnrelated = readMaster(folder);
+    assert.notEqual(afterUnrelated.version, master.version);
+    assert.equal(checkItem(next, makeIndex(afterUnrelated, "fixture"), usage).readyForHumanPreflight, true);
+    validateQueue({ ...queue, items: [next] }, "fixture");
+    const receipt = recordResult(folder, "fixture", { ...queue, items: [next] }, { ...result(), itemId: next.id, observedAt: "2026-12-06T09:15:00Z", expectedSourceVersion: afterUnrelated.version });
+    assert.equal(receipt.status, "Applied"); assert.equal(readMaster(folder).apps.applications.length, 3);
+    assert.match(readMaster(folder).apps.applications[2].notes, /Distinct-vacancy review/);
+  });
+});
+
+test("conflicting interview preserves rejected or ignored history and requires human reconciliation", () => {
+  for (const status of ["Rejected", "Ignored"]) fixture(({ folder, queue, item, result, approve }) => {
+    recordResult(folder, "fixture", queue, result());
+    const master = readJSON(join(folder, "applications.json"));
+    master.applications[0].status = status;
+    atomicJSON(join(folder, "applications.json"), master);
+    item.applicationId = `${queue.batchId}-${item.id}`; approve();
+    const terminalBefore = readMaster(folder).apps.applications[0].nextAction;
+    for (const event of ["blocked", "bounce"]) {
+      recordResult(folder, "fixture", queue, { ...result(), event, observedAt: "2026-12-07T09:00:00Z", submittedAt: null, nextAction: "Must not replace terminal action", answers: [] });
+      assert.equal(readMaster(folder).apps.applications[0].nextAction, terminalBefore);
+    }
+    const before = readMaster(folder).apps.applications[0];
+    const receipt = recordResult(folder, "fixture", queue, { ...result(), event: "interview-invite", observedAt: "2026-12-07T10:00:00Z", submittedAt: null, evidence: "FAKE later invite contradicts recorded terminal outcome", nextAction: "Ahmad to check the employer conversation", answers: [] });
+    const after = readMaster(folder).apps.applications[0];
+    assert.equal(after.status, status); assert.equal(after.submittedAt, before.submittedAt);
+    assert.deepEqual(after.answers, before.answers);
+    assert.equal(receipt.actionNeeded, true); assert.equal(receipt.humanReconciliationRequired, true);
+    assert.match(after.nextAction, /Human reconciliation required/);
+    assert.equal(makeIndex(readMaster(folder), "fixture").applications[0].actionNeeded, true);
+    const laterBounce = recordResult(folder, "fixture", queue, { ...result(), event: "bounce", observedAt: "2026-12-08T10:00:00Z", submittedAt: null, evidence: "FAKE later unrelated bounce", nextAction: "Must not erase pending reconciliation", answers: [] });
+    assert.equal(readMaster(folder).apps.applications[0].nextAction, after.nextAction);
+    assert.equal(laterBounce.humanReconciliationRequired, true);
+  });
+});
+
+test("snapshot and receipt generation time is current while observation time remains historical", () => {
+  fixture(({ folder, queue, result }) => {
+    const start = Date.now(); const historical = result();
+    historical.observedAt = "2020-01-01T09:00:00Z"; historical.submittedAt = "2020-01-01T08:59:59Z";
+    const receipt = recordResult(folder, "fixture", queue, historical);
+    const index = readJSON(join(folder, "handoff/status-index.json")); const end = Date.now();
+    assert.equal(receipt.observedAt, historical.observedAt);
+    assert.equal(index.generatedAt, receipt.generatedAt);
+    assert.ok(Date.parse(index.generatedAt) >= start && Date.parse(index.generatedAt) <= end);
+    assert.equal(index.applications[0].updatedAt, historical.observedAt);
+    assert.equal(index.applications[0].submittedAt, historical.submittedAt);
   });
 });

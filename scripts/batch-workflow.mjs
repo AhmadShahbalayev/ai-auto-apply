@@ -68,6 +68,10 @@ export function validateQueue(q, profileId) {
     if (item.channel === "email_application") {
       assert(item.draft && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.draft.recipient) && nonempty(item.draft.subject) && nonempty(item.draft.body), "Email item needs exact recipient, subject and body draft");
     }
+    if (item.duplicateReview != null) {
+      const review = item.duplicateReview;
+      assert(validDate(review.reviewedAt) && nonempty(review.evidence) && /^[a-f0-9]{64}$/.test(review.matchesDigest) && Array.isArray(review.distinctApplicationIds) && review.distinctApplicationIds.length > 0 && review.distinctApplicationIds.every(nonempty) && new Set(review.distinctApplicationIds).size === review.distinctApplicationIds.length, "Distinct-vacancy review needs timestamp, evidence, relevant matchesDigest and unique reviewed application IDs");
+    }
     if (item.approval != null) {
       assert(validDate(item.approval.approvedAt) && item.approval.via === "Dot" && nonempty(item.approval.reference), "Approval needs date, Dot relay and user approval reference");
       assert(item.approval.contentDigest === approvalDigest(item), "Approved content changed; obtain fresh approval through Dot");
@@ -117,7 +121,7 @@ export function makeIndex(master, profileId, now = new Date().toISOString()) {
   return {
     schemaVersion: 1, profileId, generatedAt: now, sourceVersion: master.version,
     purpose: "Offline preparation only; recheck live local masters before any external action",
-    applications: master.apps.applications.map(a => ({ id: a.id, company: a.company, role: a.role, jobUrl: urlKey(a.jobUrl), applicationUrl: urlKey(a.applicationUrl), status: a.status, updatedAt: a.updatedAt, submittedAt: a.submittedAt, contacts: safeContacts(a) })),
+    applications: master.apps.applications.map(a => ({ id: a.id, company: a.company, role: a.role, jobUrl: urlKey(a.jobUrl), applicationUrl: urlKey(a.applicationUrl), status: a.status, updatedAt: a.updatedAt, submittedAt: a.submittedAt, actionNeeded: a.status === "Skipped" || a.nextAction.startsWith("Human reconciliation required:"), contacts: safeContacts(a) })),
     outreach: master.outreach.messages.map(m => ({ name: m.name, profileUrl: urlKey(m.profileUrl), sentAt: m.sentAt, outcome: m.sentAt ? "confirmed" : "unconfirmed" })),
   };
 }
@@ -132,15 +136,55 @@ export function snapshotState(index, profileId, now = new Date().toISOString(), 
   return { ageHours, stale: reasons.length > 0, reasons, authority: "Offline preparation only; even a fresh snapshot cannot authorize submission" };
 }
 export function duplicates(item, index) {
-  const urls = new Set([item.sourceUrl, item.applicationUrl].map(urlKey).filter(Boolean));
-  const applications = index.applications.filter(a =>
-    a.id === item.applicationId || [a.jobUrl, a.applicationUrl].map(urlKey).some(u => u && urls.has(u)) || key(a.company) === key(item.company)
-  ).map(a => ({ id: a.id, company: a.company, role: a.role, status: a.status, reason: key(a.role) === key(item.role) ? "Same employer/role" : "URL, ID or employer overlap; human review required" }));
+  const applications = index.applications.flatMap(a => {
+    const idMatch = a.id === item.applicationId;
+    const source = urlKey(item.sourceUrl);
+    const destination = urlKey(item.applicationUrl);
+    const oldSource = urlKey(a.jobUrl);
+    const oldDestination = urlKey(a.applicationUrl);
+    const sourceMatch = source && [oldSource, oldDestination].includes(source);
+    const destinationMatch = destination && [oldSource, oldDestination].includes(destination);
+    const genericLanding = destinationMatch && destination !== oldSource && source !== oldSource && isGenericLanding(destination);
+    const employerMatch = key(a.company) === key(item.company);
+    const sameRole = employerMatch && key(a.role) === key(item.role);
+    if (!idMatch && !sourceMatch && !destinationMatch && !employerMatch) return [];
+    const hardMatch = !!(idMatch || sourceMatch || destinationMatch && !genericLanding || sameRole);
+    return [{ id: a.id, company: a.company, role: a.role, status: a.status,
+      hardMatch, sharedGenericLanding: !!genericLanding,
+      reason: hardMatch ? "Same application ID, vacancy URL or employer/role" : "Employer or generic landing-page overlap; distinct-vacancy evidence review required" }];
+  });
   const contactUrl = urlKey(item.contact?.profileUrl);
   const contactEmail = item.contact?.email?.toLowerCase() || item.draft?.recipient?.toLowerCase();
   const contacts = index.outreach.filter(m => contactUrl && urlKey(m.profileUrl) === contactUrl);
   const emailMatches = contactEmail ? index.applications.filter(a => a.contacts.includes(contactEmail)).map(a => a.id) : [];
   return { applications, contacts, emailMatches };
+}
+function isGenericLanding(value) {
+  if (!value) return false;
+  const u = new URL(value);
+  return !u.search && /^(?:\/(?:careers|jobs|apply|applications|recruitment|join-us)(?:\/apply)?)?\/?$/i.test(u.pathname);
+}
+// Bind review only to relevant history. An unrelated prior batch result must
+// not invalidate an otherwise unchanged, approved distinct-vacancy review.
+export function reviewFingerprint(item, index) {
+  const matches = duplicates(item, index);
+  const ids = new Set(matches.applications.map(m => m.id));
+  return digest({
+    applications: index.applications.filter(a => ids.has(a.id)).map(a => ({ id: a.id, company: a.company, role: a.role, status: a.status, updatedAt: a.updatedAt, submittedAt: a.submittedAt, jobUrl: urlKey(a.jobUrl), applicationUrl: urlKey(a.applicationUrl), contacts: a.contacts ?? [] })).sort((a, b) => a.id.localeCompare(b.id)),
+    contacts: matches.contacts, emailMatches: matches.emailMatches,
+  });
+}
+// A documented review clears only soft overlap. Hard matches, existing contact
+// history, action approval and the separate live write fingerprint still apply.
+export function unresolvedApplications(item, index) {
+  const matches = duplicates(item, index).applications;
+  const review = item.duplicateReview;
+  const reviewed = new Set(review?.distinctApplicationIds ?? []);
+  const valid = review && validDate(review.reviewedAt) && nonempty(review.evidence) &&
+    review.matchesDigest === reviewFingerprint(item, index) &&
+    reviewed.size > 0 && [...reviewed].every(id => matches.some(m => m.id === id && !m.hardMatch)) &&
+    (!matches.some(m => m.sharedGenericLanding) || nonempty(review.distinctRequisitionEvidence));
+  return matches.filter(m => m.hardMatch || !valid || !reviewed.has(m.id));
 }
 export function checkItem(item, index, { live = false, remaining5h, remainingWeekly } = {}) {
   const matches = duplicates(item, index);
@@ -149,11 +193,11 @@ export function checkItem(item, index, { live = false, remaining5h, remainingWee
   if (!item.approval) blockers.push("No item-specific user run approval relayed by Dot");
   if (item.channel === "manual_linkedin") blockers.push("LinkedIn messaging/connection actions are manual by Ahmad");
   if (item.state !== "Ready" || item.unknowns.length) blockers.push("Resolve queue state/required unknowns before execution");
-  if (matches.applications.length || matches.contacts.length || matches.emailMatches.length) blockers.push("Possible duplicate or prior contact; reconcile with history, no automatic retry");
+  if (unresolvedApplications(item, index).length || matches.contacts.length || matches.emailMatches.length) blockers.push("Possible duplicate or prior contact; reconcile with history, no automatic retry");
   if (live && (!Number.isFinite(remaining5h) || !Number.isFinite(remainingWeekly))) blockers.push("Current provider usage readings required");
   if ([remaining5h, remainingWeekly].some(v => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 100))) blockers.push("Usage readings must be remaining percentages from 0 to 100");
   if (remaining5h <= 10 || remainingWeekly <= 3) blockers.push("Wind-down: start no new item; save current evidence first");
-  return { itemId: item.id, matches, blockers, readyForHumanPreflight: blockers.length === 0, automationAuthorized: false };
+  return { itemId: item.id, matchesDigest: reviewFingerprint(item, index), matches, blockers, readyForHumanPreflight: blockers.length === 0, automationAuthorized: false };
 }
 export function exportIndex(folder, profileId, now) {
   const master = readMaster(folder);
@@ -184,8 +228,8 @@ export function recordResult(folder, profileId, queue, result) {
   assert(result.expectedSourceVersion === master.version, "Master changed: reconcile live JSON before saving; do not retry external action");
   const id = item.applicationId || `${queue.batchId}-${item.id}`;
   let app = master.apps.applications.find(a => a.id === id);
-  const existingMatches = duplicates(item, makeIndex(master, profileId)).applications.filter(a => a.id !== id);
-  assert(!existingMatches.length, "Existing employer/URL overlap: map item.applicationId to the reviewed existing record first");
+  const existingMatches = unresolvedApplications(item, makeIndex(master, profileId)).filter(a => a.id !== id);
+  assert(!existingMatches.length, "Unresolved duplicate: map an existing application correctly or review a genuinely different same-employer vacancy against current master");
   if (app) {
     const sameUrl = [item.sourceUrl, item.applicationUrl].map(urlKey).filter(Boolean).some(u => [app.jobUrl, app.applicationUrl].map(urlKey).includes(u));
     assert(sameUrl || key(app.company) === key(item.company) && key(app.role) === key(item.role), "Mapped application does not match employer/role or URL; reconcile manually");
@@ -198,8 +242,10 @@ export function recordResult(folder, profileId, queue, result) {
   }
   const terminal = ["Rejected", "Ignored"].includes(app.status);
   const oldConfirmation = app.confirmation;
+  const oldNextAction = app.nextAction;
   const sentEvents = ["submission-confirmed", "manual-applied"];
-  if (terminal && ["receipt", "recruiter-reply"].includes(result.event)) { /* Preserve later terminal outcome. */ }
+  const conflictingInterview = terminal && result.event === "interview-invite";
+  if (terminal) { /* Preserve rejected/ignored history; contradictory events need human reconciliation. */ }
   else if (sentEvents.includes(result.event) || result.event === "receipt" && result.initialComplete === true) app.status = "Applied";
   else if (result.event === "rejected") app.status = "Rejected";
   else if (result.event !== "recruiter-reply" || result.requiresAction !== false) app.status = "Skipped";
@@ -216,17 +262,21 @@ export function recordResult(folder, profileId, queue, result) {
   if (oldConfirmation) app.notes += `${app.notes ? "\n" : ""}Previous confirmation preserved: ${oldConfirmation}`;
   app.notes += `${app.notes ? "\n" : ""}${result.observedAt} [${result.event}] ${result.evidence}`;
   app.confirmation = `${result.event}: ${result.evidence}`;
-  app.nextAction = result.nextAction; app.updatedAt = result.observedAt;
+  if (item.duplicateReview && !item.applicationId) app.notes += `\nDistinct-vacancy review ${item.duplicateReview.reviewedAt}: ${item.duplicateReview.evidence}; compared ${item.duplicateReview.distinctApplicationIds.join(", ")}.`;
+  if (conflictingInterview && oldNextAction) app.notes += `\nPrevious terminal next action preserved: ${oldNextAction}`;
+  app.nextAction = conflictingInterview ? `Human reconciliation required: interview invitation conflicts with ${app.status} history. ${result.nextAction}` : terminal ? oldNextAction : result.nextAction;
+  app.updatedAt = result.observedAt;
   validateApplicationData(master.apps);
   // Recovery marker comes first. If later writes fail, local history is still the
   // master; stale snapshot must not be used to repeat an external action.
   const pending = privatePath(folder, "handoff/pending-sync.json");
   const afterVersion = digest({ apps: master.apps, outreach: master.outreach });
-  const receipt = { schemaVersion: 1, profileId, batchId: queue.batchId, itemId: item.id, applicationId: id, observedAt: result.observedAt, generatedAt: result.observedAt, sourceVersion: afterVersion, event: result.event, status: app.status, actionNeeded: app.status === "Skipped", delivery: "Local files only; Dot transport not performed" };
+  const generatedAt = new Date().toISOString();
+  const receipt = { schemaVersion: 1, profileId, batchId: queue.batchId, itemId: item.id, applicationId: id, observedAt: result.observedAt, generatedAt, sourceVersion: afterVersion, event: result.event, status: app.status, actionNeeded: app.status === "Skipped" || app.nextAction.startsWith("Human reconciliation required:"), humanReconciliationRequired: app.nextAction.startsWith("Human reconciliation required:"), delivery: "Local files only; Dot transport not performed" };
   assert(readMaster(folder).version === result.expectedSourceVersion, "Master changed before save; reconcile without repeating external action");
   atomicJSON(pending, { schemaVersion: 1, expectedAfterVersion: afterVersion, receipt });
   atomicJSON(join(folder, "applications.json"), master.apps);
-  exportIndex(folder, profileId, result.observedAt);
+  exportIndex(folder, profileId, generatedAt);
   atomicJSON(privatePath(folder, "handoff/latest-receipt.json"), receipt);
   unlinkSync(pending);
   return receipt;
