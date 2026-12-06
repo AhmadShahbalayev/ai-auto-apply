@@ -8,7 +8,7 @@ Name, location, timezone, email, phone and professional profile/portfolio links:
 
 ## Platform account references
 
-The user is responsible for signing into the correct accounts in authorized browser tabs. Routine own-profile/account-menu checks and saved account references are not required. Follow AGENTS.md's candidate selection and account responsibility rules: review actual applicant fields, CV and recipients, and pause affected actions only when a concrete account conflict appears. Do not store passwords, login credentials, cookies, tokens or OTPs.
+The user is responsible for signing into the correct accounts in authorized browser tabs. Routine own-profile/account-menu checks and saved account references are not required. Follow the active Dot + Codex guide in AGENTS.md: review actual applicant fields, CV and recipients, and pause affected actions only when a concrete account conflict appears. Do not store passwords, login credentials, cookies, tokens or OTPs.
 
 | Platform     | Expected account name | Own-profile URL / identifier | Source / last observed |
 | ------------ | --------------------- | ---------------------------- | ---------------------- |
@@ -32,7 +32,7 @@ Record real examples of ownership, difficult decisions, achievements, collaborat
 
 ## Personal rule overrides
 
-None. Inherit the shared workflow in AGENTS.md. Add only user-confirmed exceptions for this person, with the shared rule name, replacement and confirmation date/source. Unmentioned rules still apply. Do not copy the entire general rulebook here or repeat structured JSON preferences. Identity/data-separation and truthful-record requirements remain required.
+None. AGENTS.md is the only active Dot + Codex execution guide. Save dated user-confirmed personal preferences here without copying the workflow or duplicating JSON preferences. Old open-ended run, automated outreach, mailbox cleanup or resource-startup permissions do not authorize current actions. Each execution batch requires specific user approval through Dot. Preserve historical evidence and truthful, separate records.
 
 Example format when confirmed: “Rule: [shared rule]. For this profile only: [replacement]. Confirmed by [user], [date].” This is an example, not an active override.
 

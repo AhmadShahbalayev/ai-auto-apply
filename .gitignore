@@ -12,3 +12,7 @@ dist/
 .env.*
 !.env.example
 *.log
+
+# Fictional test workspaces are never publication artifacts.
+.batch-dry-run-*/
+validation-test.tmp-*/

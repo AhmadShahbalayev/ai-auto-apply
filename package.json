@@ -12,7 +12,9 @@
     "preview": "vite preview --host 127.0.0.1",
     "user": "node scripts/create-user.mjs",
     "validate": "node scripts/validate-users.mjs",
-    "test": "node --test scripts/*.test.mjs"
+    "test": "node --test scripts/*.test.mjs",
+    "batch": "node scripts/batch.mjs",
+    "dry-run": "node scripts/batch.mjs dry-run"
   },
   "dependencies": {
     "react": "^19.1.0",

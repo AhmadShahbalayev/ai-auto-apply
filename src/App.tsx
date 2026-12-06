@@ -170,8 +170,8 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
               <div className="getting-started">
                 <p>
                   This local tracker keeps each person’s job applications, form
-                  answers and next steps together. Your AI assistant records
-                  them here when you authorize applications.
+                  answers and next steps together. Your assistant records
+                  verified results here for specifically approved batch items.
                 </p>
                 <ol>
                   <li>
@@ -183,19 +183,19 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
                     your CV and review your background and preferences.
                   </li>
                   <li>
-                    Sign into your chosen job site yourself and tell the
-                    assistant which browser tabs it may use. Email access is
-                    optional and read-only by default; processed-email cleanup
-                    needs your permission.
+                    Ask Dot to prepare a small batch. Review its roles, CV and
+                    draft answers. Sign into relevant sites yourself if needed;
+                    LinkedIn messages and invitations remain manual.
                   </li>
                   <li>
-                    Ask for one suitable application as a test. Review its saved
-                    result and answers here before requesting more.
+                    Approve the specific items and channels through Dot with
+                    “Run this batch in Codex”. Read saved results or ask about
+                    answers directly without opening the dashboard.
                   </li>
                 </ol>
                 <p>
-                  No jobs are submitted by opening this dashboard. Never share a
-                  build containing personal profiles.
+                  This dashboard is opened manually and submits no jobs.
+                  Never share a build containing personal profiles.
                 </p>
               </div>
             )}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "profileId": "fixture",
+  "batchId": "example-batch",
+  "preparedAt": "2026-12-06T09:00:00Z",
+  "items": [
+    {
+      "id": "example-frontend",
+      "company": "Example Employer",
+      "role": "Frontend Engineer",
+      "source": "Employer careers",
+      "sourceUrl": "https://example.com/careers/frontend",
+      "applicationUrl": "https://example.com/apply/frontend",
+      "channel": "web_application",
+      "state": "Ready",
+      "fit": "Fictional React/TypeScript role; replace with sourced evidence",
+      "locationEligibility": "Fictional worldwide remote; verify actual eligibility",
+      "pay": "Unknown",
+      "contract": "Full-time",
+      "cv": "documents/Example_CV.pdf",
+      "answers": [],
+      "unknowns": [],
+      "approval": null
+    }
+  ]
+}
