@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { dryRun } from "./batch-dry-run.mjs";
-import { readJSON, atomicJSON, privatePath, profileFolder, approvalDigest, validateQueue, readMaster, makeIndex, snapshotState, checkItem, recordResult, urlKey, reviewFingerprint } from "./batch-workflow.mjs";
+import { digest, readJSON, atomicJSON, privatePath, profileFolder, approvalDigest, validateQueue, readMaster, makeIndex, snapshotState, checkItem, recordResult, urlKey, reviewFingerprint } from "./batch-workflow.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 function fixture(run) {
@@ -22,6 +22,45 @@ function fixture(run) {
   } finally { rmSync(temp, { recursive: true, force: true }); }
 }
 const usage = { live: true, remaining5h: 80, remainingWeekly: 60 };
+
+test("confirmed no-Submit continuation remains bound to exact live history, approval and evidence", () => fixture(({folder, queue, item, result}) => {
+  const r = result();
+  recordResult(folder, "fixture", queue, { ...r, event: "blocked", submittedAt: undefined, cv: undefined, answers: [], observedAt: "2026-12-06T09:09:00Z", evidence: "Submit not clicked; no submission attempted.", nextAction: "Resolve missing answer" });
+  let master = readMaster(folder);
+  const a = master.apps.applications[0];
+  item.applicationId = a.id;
+  item.continuation = { applicationId: a.id, priorRecordDigest: digest(a), priorNoSendEvidence: a.confirmation, reviewedAt: "2026-12-06T09:10:00Z", submitClicked: false, approvalReference: "FAKE FRESH APPROVAL" };
+  item.approval = { via: "Dot", approvedAt: "2026-12-06T09:11:00Z", reference: "FAKE FRESH APPROVAL", contentDigest: approvalDigest(item) };
+  const context = () => ({ master, pendingSync: false, approvalReference: "FAKE FRESH APPROVAL", observedAt: "2026-12-06T09:12:00Z", now: "2026-12-06T09:12:01Z", submitClicked: false, formOpen: true, sameVacancy: true, sourceUrl: item.sourceUrl, applicationUrl: item.applicationUrl, evidence: "FAKE fresh open matching form; no submit click" });
+  const ready = (overrides = {}) => checkItem(item, makeIndex(master, "fixture"), { ...usage, continuationContext: {...context(), ...overrides} }).readyForHumanPreflight;
+  assert.equal(ready(), true);
+  assert.equal(checkItem(item, makeIndex(master, "fixture"), usage).readyForHumanPreflight, false);
+  for (const override of [{pendingSync:true}, {submitClicked:null}, {submitClicked:true}, {approvalReference:"OLD"}, {sameVacancy:false}, {now:"2026-12-06T10:12:00Z"}]) assert.equal(ready(override), false);
+  assert.equal(checkItem(item, makeIndex(master, "fixture"), {...usage, remaining5h:10, continuationContext:context()}).readyForHumanPreflight, false);
+  const saved = structuredClone(master);
+  for (const change of [{status:"Applied"}, {submittedAt:"2026-12-06T09:08:00Z"}, {notes:a.notes + "\n[uncertain] Submit may have been clicked"}, {notes:a.notes + "\n[submission-confirmed] Prior receipt"}, {notes:a.notes + "\nPrevious confirmation preserved: submission-confirmed: official success"}, {confirmation:"blocked: Missing answer only"}]) {
+    master = structuredClone(saved); Object.assign(master.apps.applications[0], change);
+    // Even rebinding the record digest cannot turn uncertain/sent history into no-send.
+    item.continuation.priorRecordDigest = digest(master.apps.applications[0]);
+    item.continuation.priorNoSendEvidence = master.apps.applications[0].confirmation;
+    item.approval.contentDigest = approvalDigest(item);
+    assert.equal(ready(), false);
+  }
+  master = structuredClone(saved); item.continuation.priorRecordDigest = digest(a); item.continuation.priorNoSendEvidence = a.confirmation; item.approval.contentDigest = approvalDigest(item);
+  master.apps.applications.push({...a, id:"another-real-attempt"});
+  assert.equal(ready(), false);
+  master = structuredClone(saved); master.apps.applications[0].nextAction = "Changed evidence";
+  assert.equal(ready(), false);
+  master = structuredClone(saved);
+  assert.equal(ready(), true);
+  recordResult(folder, "fixture", queue, result());
+  master = readMaster(folder);
+  assert.equal(master.apps.applications.length, 1);
+  assert.equal(master.apps.applications[0].id, item.applicationId);
+  assert.equal(master.apps.applications[0].status, "Applied");
+  assert.match(master.apps.applications[0].notes, /no submission attempted/);
+  assert.equal(ready(), false);
+}));
 
 test("no-send end-to-end dry run covers required recovery and reserve cases", () => {
   const r = dryRun(root);

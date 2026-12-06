@@ -186,14 +186,42 @@ export function unresolvedApplications(item, index) {
     (!matches.some(m => m.sharedGenericLanding) || nonempty(review.distinctRequisitionEvidence));
   return matches.filter(m => m.hardMatch || !valid || !reviewed.has(m.id));
 }
-export function checkItem(item, index, { live = false, remaining5h, remainingWeekly } = {}) {
+// A continuation is not a duplicate waiver. It resumes exactly one documented
+// attempt that never reached Submit. The caller must supply fresh observed UI
+// evidence and the independently verified current approval reference. Neither a
+// queue digest nor a blank form proves permission or an earlier no-send.
+export function confirmedUnsubmittedContinuation(item, index, context) {
+  const c = item.continuation;
+  const a = context?.master?.apps?.applications?.find(a => a.id === item.applicationId);
+  if (!c || !a || context.pendingSync !== false || context.master.version !== index.sourceVersion) return false;
+  if (a.status !== "Skipped" || a.submittedAt || a.id !== c.applicationId || digest(a) !== c.priorRecordDigest) return false;
+  if (key(a.company) !== key(item.company) || key(a.role) !== key(item.role) ||
+      urlKey(a.jobUrl) !== urlKey(item.sourceUrl) || urlKey(a.applicationUrl) !== urlKey(item.applicationUrl)) return false;
+  const history = `${a.notes ?? ""}\n${a.confirmation ?? ""}`;
+  if (/\[(uncertain|submission-confirmed|manual-applied|receipt|interview-invite|recruiter-reply)\]/i.test(history) ||
+      /\b(uncertain|submission-confirmed|manual-applied|receipt|interview-invite|recruiter-reply):/i.test(history)) return false;
+  // Exact old evidence is retained and bound, not synthesized from null time.
+  if (c.priorNoSendEvidence !== a.confirmation || !/\[blocked\]/i.test(a.notes ?? "") ||
+      !/(Submit not clicked|no submission attempted|without[^.]*Submit|stopped before[^.]*submitting)/i.test(a.confirmation ?? "")) return false;
+  if (!item.approval || item.approval.contentDigest !== approvalDigest(item) ||
+      c.approvalReference !== item.approval.reference || context.approvalReference !== item.approval.reference) return false;
+  if (![c.reviewedAt, item.approval.approvedAt, context.observedAt, context.now].every(validDate)) return false;
+  const times = [a.updatedAt, c.reviewedAt, item.approval.approvedAt, context.observedAt, context.now].map(Date.parse);
+  if (times.some((t, i) => i && t < times[i - 1]) || times[4] - times[3] > 300000) return false;
+  return c.submitClicked === false && context.submitClicked === false && context.formOpen === true &&
+    context.sameVacancy === true && nonempty(context.evidence) &&
+    urlKey(context.sourceUrl) === urlKey(item.sourceUrl) && urlKey(context.applicationUrl) === urlKey(item.applicationUrl);
+}
+export function checkItem(item, index, { live = false, remaining5h, remainingWeekly, continuationContext } = {}) {
   const matches = duplicates(item, index);
   const blockers = [];
   if (!live) blockers.push("Snapshot only; execution requires current local JSON");
   if (!item.approval) blockers.push("No item-specific user run approval relayed by Dot");
   if (item.channel === "manual_linkedin") blockers.push("LinkedIn messaging/connection actions are manual by Ahmad");
   if (item.state !== "Ready" || item.unknowns.length) blockers.push("Resolve queue state/required unknowns before execution");
-  if (unresolvedApplications(item, index).length || matches.contacts.length || matches.emailMatches.length) blockers.push("Possible duplicate or prior contact; reconcile with history, no automatic retry");
+  const continuation = live && confirmedUnsubmittedContinuation(item, index, continuationContext);
+  if (unresolvedApplications(item, index).some(a => !continuation || a.id !== item.applicationId) || matches.contacts.length || matches.emailMatches.length) blockers.push("Possible duplicate or prior contact; reconcile with history, no automatic retry");
+  if (item.continuation && !continuation) blockers.push("Continuation requires unchanged documented no-Submit history, fresh live evidence and current exact approval");
   if (live && (!Number.isFinite(remaining5h) || !Number.isFinite(remainingWeekly))) blockers.push("Current provider usage readings required");
   if ([remaining5h, remainingWeekly].some(v => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 100))) blockers.push("Usage readings must be remaining percentages from 0 to 100");
   if (remaining5h <= 10 || remainingWeekly <= 3) blockers.push("Wind-down: start no new item; save current evidence first");
