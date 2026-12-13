@@ -11,7 +11,7 @@
     "noticePeriod": "Not confirmed",
     "workAuthorization": "Not confirmed; do not infer from residence",
     "focus": "Choose your target roles, industries and working arrangements",
-    "browser": "User handles sign-in/registration in the selected supported browser. Codex uses only specifically approved batch items and sanctioned tabs through Dot; no automated LinkedIn messages or invitations, no side searches or account creation. Mailbox is optional, bounded and read-only by default. No automatic dashboard/server or sleep prevention. Preserve user tabs, no groups; record unreliable access or required verification as a blocker. Never save credentials, cookies, OTPs or auth data.",
+    "browser": "Choose a supported browser and dedicated window or profile. The user handles sign-in. Preserve user tabs, record blockers, and never save credentials or browser state.",
     "blockerWaitMinutes": 15
   },
   "applications": []

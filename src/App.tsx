@@ -171,7 +171,7 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
                 <p>
                   This local tracker keeps each person’s job applications, form
                   answers and next steps together. Your assistant records
-                  verified results here for specifically approved batch items.
+                  verified results here as work progresses.
                 </p>
                 <ol>
                   <li>
@@ -183,14 +183,12 @@ function ApplicationDashboard({ data }: { data: ApplicationData }) {
                     your CV and review your background and preferences.
                   </li>
                   <li>
-                    Ask Dot to prepare a small batch. Review its roles, CV and
-                    draft answers. Sign into relevant sites yourself if needed;
-                    LinkedIn messages and invitations remain manual.
+                    Choose your browser and sign in yourself. Tell your
+                    assistant “Start applying” when setup is ready.
                   </li>
                   <li>
-                    Approve the specific items and channels through Dot with
-                    “Run this batch in Codex”. Read saved results or ask about
-                    answers directly without opening the dashboard.
+                    Read saved outcomes here or ask your assistant about an
+                    application using the local records.
                   </li>
                 </ol>
                 <p>

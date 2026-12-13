@@ -13,8 +13,8 @@
     "user": "node scripts/create-user.mjs",
     "validate": "node scripts/validate-users.mjs",
     "test": "node --test scripts/*.test.mjs",
-    "batch": "node scripts/batch.mjs",
-    "dry-run": "node scripts/batch.mjs dry-run"
+    "tracker": "node scripts/tracker.mjs",
+    "dry-run": "node --test scripts/direct-workflow.test.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

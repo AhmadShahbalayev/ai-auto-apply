@@ -14,5 +14,4 @@ dist/
 *.log
 
 # Fictional test workspaces are never publication artifacts.
-.batch-dry-run-*/
 validation-test.tmp-*/

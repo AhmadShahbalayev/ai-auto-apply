@@ -1,5 +1,4 @@
 import { validateApplicationData, validDate, validUrl } from "./application-validation.mjs";
-import { validateQueue } from "./batch-workflow.mjs";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { isProfileName } from "./profile-name.mjs";
 import { join } from "node:path";
@@ -38,8 +37,6 @@ if (existsSync(join(root, "users"))) {
     if (!statSync(join(folder, documentsFolder)).isDirectory())
       throw new Error(`users/${entry.name}: ${documentsFolder} must be a folder`);
     paths.push(join(folder, "applications.json"));
-    if (existsSync(join(folder, "queue.json")))
-      validateQueue(JSON.parse(readFileSync(join(folder, "queue.json"), "utf8")), entry.name);
     if (existsSync(join(folder, "outreach.json")))
       outreachPaths.push(join(folder, "outreach.json"));
   }

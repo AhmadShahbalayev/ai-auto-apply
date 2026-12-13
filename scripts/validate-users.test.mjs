@@ -11,7 +11,7 @@ function fixture(run) {
   const folder = mkdtempSync(join(root, "validation-test.tmp-"));
   try {
     mkdirSync(join(folder, "scripts"));
-    for (const name of ["validate-users.mjs", "profile-name.mjs", "application-validation.mjs", "batch-workflow.mjs"])
+    for (const name of ["validate-users.mjs", "profile-name.mjs", "application-validation.mjs"])
       cpSync(join(root, "scripts", name), join(folder, "scripts", name));
     cpSync(join(root, "templates"), join(folder, "templates"), { recursive: true });
     const profile = join(folder, "users", "Test Candidate");
@@ -64,14 +64,11 @@ test("midnight must be recorded as 00 hours rather than normalized 24 hours", ()
 });
 
 
-test("optional v1 queue validates separately without changing application statuses", () => {
+test("retired private queue files are left alone and do not block validation", () => {
   fixture((profile, validate) => {
-    const queue = JSON.parse(readFileSync(join(root, "scripts/fixtures/batch.json"), "utf8"));
-    queue.profileId = "Test Candidate";
-    writeFileSync(join(profile, "queue.json"), JSON.stringify(queue));
+    const path = join(profile, "queue.json");
+    writeFileSync(path, '{"historical":true}');
     assert.equal(validate().status, 0);
-    queue.items[0].state = "Applied";
-    writeFileSync(join(profile, "queue.json"), JSON.stringify(queue));
-    assert.notEqual(validate().status, 0);
+    assert.equal(readFileSync(path, "utf8"), '{"historical":true}');
   });
 });
