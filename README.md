@@ -8,7 +8,7 @@ Open the checkout in your assistant and say:
 
 > Follow the first-time setup in AGENTS.md. Help me configure a private profile, my search preferences, my CV, and my chosen browser and dedicated window or profile. Reuse my existing local tracker if present.
 
-Install dependencies with `npm ci`. A new profile can be created with `npm run user -- "Alex Morgan" "Alex Morgan"`. Choose the browser yourself, sign in yourself, and give the assistant access to the intended surface. Once configured, say **Start applying**. A browser connection is necessary for work on live forms. The dashboard is optional.
+Install dependencies with `npm ci`. A new profile can be created with `npm run user -- "Alex Morgan" "Alex Morgan"`. Choose the browser yourself, sign in yourself, and give the assistant access to the intended surface. Once configured, say **Start applying**. The assistant reports each action in the same run, counts down **3, 2, 1** for steering, and continues to the next eligible action. A browser connection is necessary for work on live forms. The dashboard is optional.
 
 ## Local commands
 
