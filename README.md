@@ -2,7 +2,7 @@
 
 A private local application tracker and a direct workflow for assistants with authorized browser access. Start with [AGENTS.md](AGENTS.md).
 
-For cross-agent handoff, AGENTS.md includes project context and user boundaries for a fresh session. Keep the handoff current when relevant project changes are made; use current files and user instructions for actual work.
+Use the same guide across agents. Keep all candidate handoffs in the ignored profile directory.
 
 ## Setup
 
@@ -29,6 +29,8 @@ For an optional read-only LinkedIn archive comparison, use `python3 -B scripts/l
 ### Local application updates
 
 `npm run tracker -- check <profile> <item.json>` accepts `company`, `role`, `jobUrl`, and `applicationUrl` and returns local overlaps and the current version. The assistant still checks aliases, clients, uncertain sends and recent manual activity. `npm run tracker -- record <profile> <result.json>` takes `application` (with `id` and the same fields), `expectedVersion`, `event`, `observedAt`, `evidence`, `nextAction`, and optional `answers` with exact question/answer pairs. Add confirmed `submittedAt` and `cv` under `application` where available. Use the existing ID for later events. See [the synthetic tests](scripts/direct-workflow.test.mjs) for examples. These commands only read or update local files. For a justified distinct vacancy, pass `distinctVacancy` with the current `matchesVersion` and concrete `evidence`, plus `requisitionEvidence` when the destination is a shared generic page.
+
+A receipt alone does not establish completion. Set `initialComplete: true` for a receipt that confirms completion. Later receipts, recruiter replies and interviews preserve the existing application status. Set `requiresAction: true` for follow-up and record the next step.
 
 Keep profile files, CVs, exports, history and any generated dashboard build private. Git ignores the contents of `users/` by default. Existing private records remain in place, including older evidence and attachments.
 

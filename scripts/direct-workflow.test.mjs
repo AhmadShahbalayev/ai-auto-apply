@@ -126,3 +126,30 @@ test("record lock blocks another writer and is released on failure", t => {
   record(folder);
   assert.equal(readMaster(folder).apps.applications.length, 1);
 });
+
+test("Indeed results and detail links match by vacancy, not the shared path", t => {
+  const folder = workspace(t);
+  record(folder, { application: { ...vacancy, jobUrl: "https://ae.indeed.com/viewjob?jk=aa111" } });
+  const master = readMaster(folder);
+  const check = jobUrl => nextStep({ item: { ...open, company: "Agency", applicationUrl: "", jobUrl }, master });
+  assert.equal(check("https://ae.indeed.com/viewjob?jk=bb222"), "review-form");
+  assert.equal(check("https://ae.indeed.com/jobs?q=react&vjk=aa111"), "review-history");
+});
+
+test("post-submission correspondence preserves Applied and flags required follow-up", t => {
+  const folder = workspace(t);
+  record(folder, { event: "manual-applied", evidence: "User confirmed submission" });
+  for (const event of ["receipt", "recruiter-reply", "interview-invite"]) {
+    const outcome = record(folder, { event, evidence: "Mock " + event, requiresAction: event === "recruiter-reply" });
+    assert.equal(outcome.status, "Applied");
+    assert.equal(outcome.actionNeeded, event !== "receipt");
+  }
+  assert.equal(record(folder, { event: "bounce" }).status, "Skipped");
+  assert.equal(record(folder, { event: "receipt" }).status, "Skipped");
+});
+
+test("missing allowance is different from a reported zero", () => {
+  assert.equal(nextStep({ remaining5h: null, remainingWeekly: null }), "outreach");
+  assert.equal(nextStep({ remaining5h: 0 }), "stop");
+  assert.equal(nextStep({ remainingWeekly: 0 }), "stop");
+});

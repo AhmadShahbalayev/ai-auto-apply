@@ -56,6 +56,11 @@ export function urlKey(value) {
   try {
     const u = new URL(value);
     assert(["http:", "https:"].includes(u.protocol) && !u.username && !u.password, "Only public HTTP(S) URLs allowed");
+    // Indeed uses vjk in search results and jk on the job itself.
+    if (/(^|\.)indeed\.com$/i.test(u.hostname)) {
+      const id = u.searchParams.get("jk") || u.searchParams.get("vjk");
+      if (id && /^[a-z0-9_-]+$/i.test(id)) return "https://indeed.com/viewjob?jk=" + id;
+    }
     // Keep only known route query identifiers; token/auth URLs
     // are excluded from the comparison rather than copied blindly.
     for (const k of [...u.searchParams.keys()]) {
@@ -80,7 +85,7 @@ export function matchingApplications(item, master) {
 
 // Advisory only. Verify aliases, clients and live history in the selected channel.
 export function nextStep({ item, master, stopped, remaining5h, remainingWeekly }) {
-  if (stopped || remaining5h <= 10 || remainingWeekly <= 3) return "stop";
+  if (stopped || (remaining5h ?? Infinity) <= 10 || (remainingWeekly ?? Infinity) <= 3) return "stop";
   if (!item) return "outreach";
   if (!item.open || !item.eligible || !item.routeVerified) return "screen-next";
   return matchingApplications(item, master).length ? "review-history" : "review-form";
@@ -113,7 +118,7 @@ export function recordApplication(folder, result) {
 }
 
 function recordApplicationLocked(folder, result) {
-    const { application, event, observedAt, evidence, nextAction, expectedVersion } = result;
+  const { application, event, observedAt, evidence, nextAction, expectedVersion } = result;
   const events = ["blocked", "uncertain", "submission-confirmed", "manual-applied", "receipt", "bounce", "recruiter-reply", "interview-invite", "rejected", "ignored"];
   assert(application?.id && nonempty(application.company) && nonempty(application.role) && events.includes(event) && validDate(observedAt) && nonempty(evidence) && nonempty(nextAction), "Application ID and dated evidence are required");
   const master = readMaster(folder);
@@ -151,6 +156,7 @@ function recordApplicationLocked(folder, result) {
   assert(result.answers === undefined || Array.isArray(result.answers), "Answers must be an array");
   assert(!original?.cv || !application.cv || original.cv === application.cv, "Preserve original CV evidence");
   const followup = terminal && event === "interview-invite";
+  const correspondence = ["receipt", "recruiter-reply", "interview-invite"].includes(event);
   const app = {
     locationEligibility: "", contract: "", pay: "", fit: "", cv: "",
     ...application,
@@ -160,7 +166,7 @@ function recordApplicationLocked(folder, result) {
     submittedAt: original?.submittedAt ?? application.submittedAt ?? null,
     status: terminal ? original.status : completed ? "Applied" :
       event === "rejected" ? "Rejected" : event === "ignored" ? "Ignored" :
-      event === "recruiter-reply" && result.requiresAction === false ? original?.status ?? "Skipped" : "Skipped",
+      correspondence ? (original?.status ?? "Skipped") : "Skipped",
     confirmation: terminal && !followup ? original.confirmation : `${event}: ${evidence}`,
     nextAction: followup ? `Human reconciliation required: ${nextAction}` : terminal ? original.nextAction : nextAction,
     notes: [original?.notes, original?.confirmation && `Previous confirmation: ${original.confirmation}`,
@@ -174,5 +180,5 @@ function recordApplicationLocked(folder, result) {
   validateApplicationData(master.apps);
   assert(readMaster(folder).version === expectedVersion, "Local history changed before save");
   atomicJSON(privatePath(folder, "applications.json"), master.apps);
-  return { id: app.id, event, status: app.status, observedAt, actionNeeded: app.status === "Skipped" || followup };
+  return { id: app.id, event, status: app.status, observedAt, actionNeeded: app.status === "Skipped" || event === "interview-invite" || (!terminal && result.requiresAction === true) };
 }

@@ -28,7 +28,7 @@ Record real examples of ownership, difficult decisions, achievements, collaborat
 
 ## Current preferences
 
-`applications.json` is the authority for current focus, minimum pay/currency, availability, notice period, work authorization, excluded employers and blocker timeout. Add other personal application rules here, such as travel, relocation, permitted schedules or contract preferences. Do not duplicate current numbers in several files.
+`applications.json` is the authority for current focus, minimum pay/currency, availability, notice period, work authorization and blocker timeout. Add other personal application rules here, such as excluded employers, travel, relocation, permitted schedules or contract preferences. Do not duplicate current numbers in several files.
 
 ## Personal rule overrides
 
