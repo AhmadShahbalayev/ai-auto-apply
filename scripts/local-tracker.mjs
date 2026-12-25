@@ -97,7 +97,23 @@ export async function countdown(tick, wait, isStopped) {
 
 // Save one observed event. This function never authorizes or repeats an action.
 export function recordApplication(folder, result) {
-  const { application, event, observedAt, evidence, nextAction, expectedVersion } = result;
+  const lock = privatePath(folder, ".tracker.lock");
+  let fd;
+  try {
+    fd = openSync(lock, "wx", 0o600);
+  } catch (error) {
+    if (error.code === "EEXIST") throw new Error("Tracker is busy; check for a running writer before removing a stale .tracker.lock");
+    throw error;
+  }
+  try {
+    return recordApplicationLocked(folder, result);
+  } finally {
+    try { closeSync(fd); } finally { unlinkSync(lock); }
+  }
+}
+
+function recordApplicationLocked(folder, result) {
+    const { application, event, observedAt, evidence, nextAction, expectedVersion } = result;
   const events = ["blocked", "uncertain", "submission-confirmed", "manual-applied", "receipt", "bounce", "recruiter-reply", "interview-invite", "rejected", "ignored"];
   assert(application?.id && nonempty(application.company) && nonempty(application.role) && events.includes(event) && validDate(observedAt) && nonempty(evidence) && nonempty(nextAction), "Application ID and dated evidence are required");
   const master = readMaster(folder);

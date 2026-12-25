@@ -113,3 +113,16 @@ test("CLI status reads a synthetic isolated checkout without a dashboard", t => 
   assert.equal(tracker("record", "synthetic", plan).status, "Skipped");
   assert.equal(tracker("status", "synthetic", vacancy.company).applications[0].status, "Skipped");
 });
+
+test("record lock blocks another writer and is released on failure", t => {
+  const folder = workspace(t);
+  const lock = join(folder, ".tracker.lock");
+  const before = readMaster(folder);
+  writeFileSync(lock, "");
+  assert.throws(() => record(folder), /Tracker is busy/);
+  assert.equal(readMaster(folder).version, before.version);
+  rmSync(lock);
+  assert.throws(() => record(folder, { event: "invalid" }));
+  record(folder);
+  assert.equal(readMaster(folder).apps.applications.length, 1);
+});
